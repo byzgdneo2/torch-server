@@ -44,15 +44,8 @@ class TorchServer(
             coreType = coreType,
             maxMemoryMb = maxMemoryMb,
         )
-        val instance = try {
-            registry.create(config)
-        } catch (e: ServerException) {
-            if (e.code == ErrorCode.ALREADY_EXISTS) return registry.get(id)
-            throw e
-        }
-        // Forge/NeoForge 拿到的是 installer.jar，需先跑 --installServer 安装；
-        // 基岩是 zip，需解压出可执行文件。这三类都不能当 server.jar 直接 -jar 启动。
-        // 在装之前就明确拒绝，避免装出一个必然启动失败的实例。
+        // 校验必须发生在创建实例之前：否则抛 UNSUPPORTED 时实例目录已经建好、
+        // 注册表里留着一个永远启动不了的僵尸实例，重装还会命中 ALREADY_EXISTS 直接返回它。
         if (coreType == CoreType.FORGE || coreType == CoreType.NEOFORGE) {
             throw ServerException(
                 ErrorCode.UNSUPPORTED,
@@ -66,8 +59,21 @@ class TorchServer(
             )
         }
         val artifact = downloader.resolve(version, coreType)
+
+        val instance = try {
+            registry.create(config)
+        } catch (e: ServerException) {
+            if (e.code == ErrorCode.ALREADY_EXISTS) return registry.get(id)
+            throw e
+        }
         // 固定落盘名为 "${id}.jar"，与 ServerInstance.start() 的查找路径一致。
-        downloader.download(artifact, instance.instanceDir, onProgress, jarName = coreJarName(id))
+        try {
+            downloader.download(artifact, instance.instanceDir, onProgress, jarName = coreJarName(id))
+        } catch (e: Throwable) {
+            // 下载/校验失败时回滚，别留半成品实例
+            runCatching { registry.remove(id, deleteFiles = true) }
+            throw e
+        }
         // 生成默认 properties
         instance.properties.write(
             ServerProperties.Values(

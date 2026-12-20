@@ -74,7 +74,10 @@ class ServerInstance(
             process = Platform.startProcess(
                 command = command,
                 workingDir = instanceDir,
-                onLine = { line -> emitLine(line) },
+                onLine = { line ->
+                    emitLine(line)
+                    markReadyIfDone(line)
+                },
             )
         } catch (e: ServerException) {
             _state.value = InstanceState.STOPPED
@@ -82,8 +85,9 @@ class ServerInstance(
         }
 
         _startedAt.value = Platform.now()
-        _state.value = InstanceState.RUNNING
-        emitLine("实例已启动 (pid=${process?.pid})", LogLevel.INFO)
+        // 保持 STARTING，直到日志里出现 "Done (x.xxxs)!" 再置 RUNNING。
+        // 之前一启动就置 RUNNING，前端看到的“运行中”并不代表服务端真的接客。
+        emitLine("实例进程已拉起 (pid=${process?.pid})，等待服务端就绪", LogLevel.INFO)
 
         // 守护：进程退出后按策略决定是否重启
         monitorJob = scope.launch {
@@ -208,8 +212,19 @@ class ServerInstance(
         else -> LogLevel.INFO
     }
 
+    /** 日志里出现就绪标志后再把状态从 STARTING 改成 RUNNING。 */
+    private fun markReadyIfDone(line: String) {
+        if (_state.value == InstanceState.STARTING && READY_PATTERN.containsMatchIn(line)) {
+            _state.value = InstanceState.RUNNING
+            emitLine("服务端已就绪", LogLevel.INFO)
+        }
+    }
+
     companion object {
         /** 发 stop 后等待进程退出的上限，超时强杀。 */
         private const val STOP_TIMEOUT_MS = 10_000L
+
+        /** 原版 / Paper 系核心的就绪标志。 */
+        private val READY_PATTERN = Regex("""Done \([\d.,]+s\)!""")
     }
 }

@@ -30,10 +30,16 @@ class BackupManager(private val registry: InstanceRegistry) {
         }
     }
 
-    /** 创建备份。运行中的实例建议先 stop 再备份以保证一致性。 */
+    /** 创建备份。只有真正停下来的实例才允许备份。 */
     fun create(instance: ServerInstance): BackupRecord {
-        if (instance.state.value == InstanceState.RUNNING) {
-            throw ServerException(ErrorCode.ILLEGAL_STATE, "请先停止实例再备份: ${instance.config.id}")
+        // 只判断 RUNNING 会漏掉 STARTING：服务端刚拉起、世界文件正在写的时候备份，
+        // 拿到的是半成品。STOPPING 同理。
+        val st = instance.state.value
+        if (st != InstanceState.STOPPED && st != InstanceState.CRASHED) {
+            throw ServerException(
+                ErrorCode.ILLEGAL_STATE,
+                "请先停止实例再备份（当前状态: $st）: ${instance.config.id}",
+            )
         }
         Platform.mkdirs(backupRoot)
         val id = "${instance.config.id}-${Platform.now()}"
