@@ -85,8 +85,7 @@ class ServerInstance(
         }
 
         _startedAt.value = Platform.now()
-        // 保持 STARTING，直到日志里出现 "Done (x.xxxs)!" 再置 RUNNING。
-        // 之前一启动就置 RUNNING，前端看到的“运行中”并不代表服务端真的接客。
+        // 等日志出现 Done (x.xxxs)! 再置 RUNNING
         emitLine("实例进程已拉起 (pid=${process?.pid})，等待服务端就绪", LogLevel.INFO)
 
         // 守护：进程退出后按策略决定是否重启
@@ -212,7 +211,7 @@ class ServerInstance(
         else -> LogLevel.INFO
     }
 
-    /** 日志里出现就绪标志后再把状态从 STARTING 改成 RUNNING。 */
+    /** 收到就绪日志后切到 RUNNING。 */
     private fun markReadyIfDone(line: String) {
         if (_state.value == InstanceState.STARTING && READY_PATTERN.containsMatchIn(line)) {
             _state.value = InstanceState.RUNNING

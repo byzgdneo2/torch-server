@@ -224,7 +224,7 @@ actual class ProcessHandle internal constructor(private val process: Process) {
 
     actual fun exitValue(): Int = process.exitValue()
 
-    /** Linux 用户态时钟频率（ticks/秒）。x86/ARM 上恒为 100。 */
+    /** ticks/秒，x86/ARM 为 100。 */
     private val USER_HZ: Double = 100.0
     private var lastTicks: Long = -1L
     private var lastSampleMs: Long = 0L
@@ -240,8 +240,7 @@ actual class ProcessHandle internal constructor(private val process: Process) {
         if (prevTicks < 0 || nowMs <= prevMs) return 0.0
         val deltaTicks = ticks - prevTicks
         if (deltaTicks < 0) return 0.0
-        // USER_HZ：Linux 用户态时钟频率，x86/ARM 上恒为 100（POSIX 未强制，取最稳妥值）。
-        // 百分比按“整机”口径：满负载 N 核时值为 N*100。
+        // 满负载 N 核时返回 N*100
         val cores = Runtime.getRuntime().availableProcessors().coerceAtLeast(1)
         val seconds = (nowMs - prevMs) / 1000.0
         return (deltaTicks / USER_HZ / seconds * 100.0).coerceIn(0.0, 100.0 * cores)

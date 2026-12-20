@@ -30,10 +30,9 @@ class BackupManager(private val registry: InstanceRegistry) {
         }
     }
 
-    /** 创建备份。只有真正停下来的实例才允许备份。 */
+    /** 创建备份，仅限已停止的实例。 */
     fun create(instance: ServerInstance): BackupRecord {
-        // 只判断 RUNNING 会漏掉 STARTING：服务端刚拉起、世界文件正在写的时候备份，
-        // 拿到的是半成品。STOPPING 同理。
+        // STARTING/STOPPING 时世界文件还在写
         val st = instance.state.value
         if (st != InstanceState.STOPPED && st != InstanceState.CRASHED) {
             throw ServerException(

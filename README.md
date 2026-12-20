@@ -49,17 +49,16 @@ java -Dtorch.server.home=/var/lib/torch-server -jar core/build/libs/torch-server
 ## JVM 独立进程用法
 
 ```bash
-# 默认只监听 127.0.0.1；token 仍必需（未指定时自动生成到 <dataRoot>/admin.token）
+# 默认只监听 127.0.0.1，无需 token
 java -jar torch-server-all.jar --port 8080
 
-# 对外监听建议显式指定 token（不指定也会生成随机 token，从令牌文件取）
+# 对外监听必须设置 token，否则拒绝启动
 java -jar torch-server-all.jar --port 8080 --host 0.0.0.0 --token 你的密钥
 # 也可用环境变量 TORCH_ADMIN_TOKEN
 ```
 
-管理接口（除 `/health` 外，**一律**需要 `Authorization: Bearer <token>` 或 `X-Auth-Token` 头；
-令牌优先级：`--token` > `TORCH_ADMIN_TOKEN` > `<dataRoot>/admin.token`（首次启动自动生成，权限 600）。
-变更类接口只接受 `POST`，方法不符返回 405：
+管理接口（除 `/health` 外，均需 `Authorization: Bearer <token>` 或 `X-Auth-Token` 头；
+未设 token 时仅靠监听地址保护）：
 
 - `GET  /health` — 健康检查
 - `GET  /api/instances` — 所有实例快照

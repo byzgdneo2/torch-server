@@ -44,8 +44,7 @@ class TorchServer(
             coreType = coreType,
             maxMemoryMb = maxMemoryMb,
         )
-        // 校验必须发生在创建实例之前：否则抛 UNSUPPORTED 时实例目录已经建好、
-        // 注册表里留着一个永远启动不了的僵尸实例，重装还会命中 ALREADY_EXISTS 直接返回它。
+        // 先校验再建实例，否则报错时目录已建好、注册表里留个启动不了的实例
         if (coreType == CoreType.FORGE || coreType == CoreType.NEOFORGE) {
             throw ServerException(
                 ErrorCode.UNSUPPORTED,
@@ -66,11 +65,11 @@ class TorchServer(
             if (e.code == ErrorCode.ALREADY_EXISTS) return registry.get(id)
             throw e
         }
-        // 固定落盘名为 "${id}.jar"，与 ServerInstance.start() 的查找路径一致。
+        // 落盘名与 start() 查找的 "${id}.jar" 保持一致
         try {
             downloader.download(artifact, instance.instanceDir, onProgress, jarName = coreJarName(id))
         } catch (e: Throwable) {
-            // 下载/校验失败时回滚，别留半成品实例
+            // 下载或校验失败时回滚
             runCatching { registry.remove(id, deleteFiles = true) }
             throw e
         }
